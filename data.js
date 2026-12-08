@@ -1,5 +1,5 @@
 /* Dirección del repositorio público (para el enlace "reportar un dato incorrecto"). Completala al publicar. */
-const REPO_URL="";
+const REPO_URL="https://github.com/cathackr/causas-a-la-vista";
 /* Base de datos inicial (v1, corte 08/12/2026). Fuente principal: hoja "Condenados por corrupción – Argentina (v1)".
    v = nivel de verificación del dato: "cij" (Centro de Información Judicial, oficial), "prensa" (no oficial), "verificar" (no oficial y sin confirmar). */
 const SRC={
