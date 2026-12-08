@@ -1,0 +1,356 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Causas a la vista</title>
+<meta name="claude:search" content="Prototipo de una app ciudadana para seguir causas de corrupción contra funcionarios argentinos. Cada ficha muestra a los condenados sobre fondo rojo y a los magistrados sobre fondo azul, con fechas, estado de firmeza, montos actualizados, acceso directo a la fuente oficial y un gráfico de penas comparadas con China, EE.UU., Alemania y Japón. Tiene filtros por nivel y lugar, un voto de opinión único por persona y una ventana para compartir la ficha como imagen PNG en redes.">
+<meta name="theme-color" content="#14213d">
+<meta name="description" content="Seguimiento ciudadano de condenas por corrupción a funcionarios argentinos.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/favicon.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wght@500;700;800&family=Public+Sans:wght@400;600;700&display=swap">
+<style>
+/* VOICE: sobria, de servicio público; hechos con fuente, sin adjetivos.
+   IDEA: la carátula de un expediente: imputado en rojo de un lado, quienes juzgan en azul del otro, sello de estado.
+   PICTURE: la ficha dividida en dos paneles de color, con montos grandes y el gráfico de penas por país.
+   COLOUR and TYPE: tinta azul noche, rojo lacre para condenados, azul tribunal para magistrados, amarillo sol de acento; Archivo + Public Sans.
+   LAYOUT: filtros, listado a la izquierda, ficha a la derecha; en celular se apilan. */
+:root{color-scheme:light dark;--bg:light-dark(#f3f5f8,#0b1120);--card:light-dark(#fff,#131b2d);--ink:light-dark(#111827,#e8ecf4);--mute:light-dark(#596377,#9aa5ba);--line:light-dark(#dde2ea,#263049);
+--navy:#14213d;--red:#a4161a;--redbg:light-dark(#fdeeee,#2a1215);--redln:light-dark(#f3c7c8,#5a1d22);--blue:#1d4e89;--bluebg:light-dark(#eaf2fc,#0f2038);--blueln:light-dark(#c4daf3,#1f3d66);
+--sun:#f2b705;--ok:#1a8a55;--bad:#c62828;--cel:light-dark(#2f7fc1,#74b3e6);
+--c-ar:#74acdf;--c-cn:#d62828;--c-us:#2b4fa8;--c-de:#e09f00;--c-jp:#8e44ad}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Public Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Archivo,system-ui,sans-serif;line-height:1.08;margin:0;text-wrap:balance}
+a{color:var(--cel)}
+button,select,input,textarea{font:inherit;font-size:16px;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+header{padding:20px max(4vw,16px) 6px;max-width:1400px;margin:0 auto}
+header h1{font-size:clamp(26px,3.4vw,36px);font-weight:800}header h1 i{display:inline-block;width:12px;height:12px;border-radius:50%;background:var(--sun);margin-right:10px;vertical-align:4px}
+header p{margin:4px 0 0;color:var(--mute);max-width:70ch;font-size:15px}
+.notice{padding:0 max(4vw,16px);max-width:1400px;margin:0 auto;font-size:13px;color:var(--mute)}
+.filters{display:flex;flex-wrap:wrap;gap:8px;align-items:end;padding:14px max(4vw,16px) 0;max-width:1400px;margin:0 auto}
+.filters label{display:flex;flex-direction:column;font-size:13px;color:var(--mute);gap:3px}
+.filters select,.filters input[type=search]{min-height:44px;padding:8px 10px;border:1px solid var(--line);border-radius:8px;background:var(--card);min-width:140px}
+.filters .chk{flex-direction:row;align-items:center;gap:8px;min-height:44px;font-size:15px;color:var(--ink)}
+.filters .chk input{width:20px;height:20px}
+.wrap{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:20px;padding:20px max(4vw,16px);max-width:1400px;margin:0 auto}
+.list{display:flex;flex-direction:column;gap:0;max-height:calc(100vh - 40px);overflow:auto;position:sticky;top:12px;align-self:start}
+.item{flex:none;display:block;text-align:left;width:100%;border:0;border-bottom:1px solid var(--line);background:transparent;padding:12px 14px;min-height:44px}
+.item[aria-current=true]{background:var(--card);box-shadow:inset 4px 0 0 var(--red)}
+.item b{display:block;font-family:Archivo;font-size:16px}
+.item small{color:var(--mute);display:block}
+.item .cash{display:inline-block;margin-left:6px;font-size:12px;font-weight:700;color:light-dark(#7a5a00,#ffd45c)}
+.count{font-size:13px;color:var(--mute)}
+.chip{display:inline-block;font-size:12px;font-weight:700;padding:2px 9px;border-radius:99px;white-space:nowrap;color:#fff}
+.e-Firme{background:var(--ok)}.e-Nofirme{background:#c46a00}.e-Verificar{background:#6b7280}.e-Extinguida{background:#4b5563}
+.tag{font-size:11px;font-weight:700;padding:1px 6px;border-radius:4px;white-space:nowrap;text-decoration:none}
+.t-cij{background:light-dark(#dcf3e7,#16382a);color:light-dark(#146c43,#5fd39a)}.t-prensa{background:light-dark(#e6eefa,#162a40);color:var(--cel)}.t-verificar{background:light-dark(#fdeee0,#3a2814);color:light-dark(#a35a00,#ffb35c)}
+.ficha{background:var(--card);border-radius:14px;overflow:hidden;box-shadow:0 1px 3px rgba(0,0,0,.06)}
+.fhead{padding:20px 22px 16px;display:grid;gap:14px}
+.ftop{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:start;justify-content:space-between}
+.fhead h2{font-size:clamp(24px,3vw,34px)}
+.links{display:flex;flex-wrap:wrap;gap:8px}
+.lk{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:8px 6px;border-radius:10px;font-weight:600;text-decoration:none;border:0;color:var(--cel);background:none}
+.lk.main,.lk.share{padding:8px 16px;font-weight:700}.lk.main{background:var(--navy);color:#fff}
+:root[data-theme=dark] .lk.main{background:var(--cel);color:#0b1120}
+.lk.share{background:var(--sun);border-color:var(--sun);color:#14213d}
+.cashrow{display:flex;flex-wrap:wrap;gap:12px;align-items:stretch}
+.cashbox{background:light-dark(#fff6d6,#2b2408);border:1px solid light-dark(#f0d98a,#5c4a10);border-radius:12px;padding:10px 16px}
+.cashbox b{display:block;font:800 clamp(24px,3vw,32px) Archivo;white-space:nowrap}
+.cashbox span{font-size:13px;color:var(--mute)}
+.linkbtn{background:none;border:0;padding:0;color:var(--cel);text-decoration:underline;font-weight:700;min-height:36px;text-align:left}
+.what{display:none;background:light-dark(#fffbea,#221d08);border:1px dashed light-dark(#e3c35c,#5c4a10);border-radius:10px;padding:12px 14px;font-size:15px}
+.what.open{display:block}
+.what ul{margin:6px 0;padding-left:20px}
+.meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:2px 16px;padding:12px 22px;border-top:1px solid var(--line);font-size:14px}
+.meta div span{display:block;color:var(--mute);font-size:12px}
+.sides{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+.side{padding:0 0 10px}
+.side.imp{background:var(--redbg)}
+.side.mag{background:var(--bluebg)}
+.side h3{font-size:16px;color:#fff;padding:10px 22px;letter-spacing:.02em}
+.side.imp h3{background:var(--red)}.side.mag h3{background:var(--blue)}
+.person{display:grid;grid-template-columns:56px minmax(0,1fr);gap:12px;padding:14px 22px;border-top:1px solid var(--redln)}
+.side.mag .person{border-top-color:var(--blueln)}
+.side h3+.person{border-top:0}
+.av{width:56px;height:56px;border-radius:50%;display:grid;place-items:center;font:700 19px Archivo;color:#fff;background:var(--red);box-shadow:0 0 0 3px var(--card)}
+.side.mag .av{background:var(--blue)}
+.av.empty{background:transparent;border:2px dashed var(--blueln);color:var(--mute);box-shadow:none}
+.person b{font-family:Archivo;font-size:17px;display:block}
+.person p{margin:2px 0;font-size:14px}
+.person .mute{color:var(--mute)}
+.pena{font:700 16px Archivo;color:light-dark(#a4161a,#ff8a8a)}
+.antec{margin-top:6px;font-size:13px;color:var(--mute);border-left:3px solid var(--blueln);padding-left:8px}
+.block{padding:20px 22px;border-top:1px solid var(--line)}
+.block h3{font-size:22px;margin-bottom:6px}
+.lead{margin:0 0 12px;color:var(--mute);font-size:15px}
+.cmp{display:grid;gap:10px}
+.cr{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;align-items:center}
+.cr .ct{font:700 15px Archivo;display:flex;align-items:center;gap:6px}
+.cr .ct i{width:12px;height:12px;border-radius:3px;display:inline-block;flex:none}
+.track{position:relative;height:36px;background:light-dark(#eef1f5,#1a2337);border-radius:6px}
+.rng{position:absolute;top:4px;bottom:4px;border-radius:5px;display:flex;align-items:center;justify-content:flex-end;padding:0 8px;color:#fff;font-size:13px;font-weight:700;white-space:nowrap;min-width:8px}
+.rng.lifer{background-image:repeating-linear-gradient(135deg,rgba(255,255,255,.22) 0 8px,transparent 8px 16px);justify-content:flex-start}
+.rng.out span{position:absolute;left:100%;margin-left:6px;color:var(--ink)}
+.rng.outl span{position:absolute;right:100%;margin-right:6px;color:var(--ink)}
+.axis{display:grid;grid-template-columns:96px minmax(0,1fr);gap:10px;font-size:12px;color:var(--mute)}
+.axis div{position:relative;height:16px}
+.axis div span{position:absolute;transform:translateX(-50%);white-space:nowrap}
+.vel{display:grid;gap:6px;margin-top:12px}
+.vb{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr) 78px;gap:10px;align-items:center;font-size:14px}
+.vb i{display:block;height:16px;border-radius:4px}
+.vb em{font-style:normal;text-align:right;white-space:nowrap;font-weight:700}
+.thermo{display:grid;grid-template-columns:auto minmax(0,1fr);gap:20px;align-items:center}
+.donut{width:150px;height:150px;border-radius:50%;display:grid;place-items:center;position:relative}
+.donut::after{content:"";position:absolute;inset:22px;border-radius:50%;background:var(--card)}
+.donut b{position:relative;z-index:1;font:800 30px Archivo;text-align:center;line-height:1}
+.donut b small{display:block;font:600 12px "Public Sans";color:var(--mute);margin-top:4px}
+.vote{display:flex;flex-wrap:wrap;gap:10px;margin:8px 0}
+.vote button{min-height:52px;padding:10px 20px;border-radius:12px;border:0;font-weight:700;color:#fff;font-size:17px}
+.vote .fav{background:var(--ok)}.vote .con{background:var(--bad)}
+.vote button:disabled{opacity:.45;cursor:default}
+.leg{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:15px;font-weight:700}
+.leg span::before{content:"";display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:currentColor}
+.small{font-size:13px;color:var(--mute)}
+.btn{min-height:44px;padding:10px 18px;border-radius:10px;border:0;background:var(--navy);color:#fff;font-weight:700}
+:root[data-theme=dark] .btn{background:var(--cel);color:#0b1120}
+.btn.alt{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+dialog{border:0;border-radius:16px;padding:0;width:min(720px,94vw);max-height:92vh;background:var(--card);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35)}
+dialog::backdrop{background:rgba(10,15,30,.6)}
+.dh{display:flex;justify-content:space-between;align-items:center;padding:12px 18px;background:var(--navy);color:#fff}
+.dh h3{font-size:20px}
+.dh button{background:none;border:0;color:#fff;font-size:28px;min-width:44px;min-height:44px}
+.db{padding:16px 18px;display:grid;gap:12px;overflow:auto;max-height:calc(92vh - 70px)}
+.nets{display:flex;flex-wrap:wrap;gap:8px}
+.nets label{display:flex;align-items:center;gap:6px;min-height:44px;padding:8px 14px;border:2px solid var(--line);border-radius:99px;font-weight:700;cursor:pointer}
+.nets input{accent-color:var(--navy);width:18px;height:18px}
+.nets label:has(input:checked){border-color:var(--navy);background:light-dark(#e9eef8,#1a2742)}
+textarea{width:100%;min-height:80px;border:1px solid var(--line);border-radius:8px;padding:10px;background:var(--bg)}
+#preview{width:100%;max-width:420px;justify-self:center;border:1px solid var(--line);border-radius:8px}
+footer{padding:24px max(4vw,16px);font-size:13px;color:var(--mute);max-width:1400px;margin:0 auto}
+@media(max-width:600px){.filters{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr)}.filters label:first-child,.filters .chk{grid-column:1/-1}.filters select,.filters input[type=search]{min-width:0;width:100%}}
+@media(max-width:820px){.wrap{grid-template-columns:minmax(0,1fr)}.list{position:static;max-height:320px}.sides{grid-template-columns:minmax(0,1fr)}.vb{grid-template-columns:minmax(0,120px) minmax(0,1fr) 64px}.thermo{grid-template-columns:minmax(0,1fr);justify-items:start}.cr,.axis{grid-template-columns:72px minmax(0,1fr)}}
+@media(prefers-reduced-motion:no-preference){.rng,.vb i{animation:grow .5s ease-out both;transform-origin:left}@keyframes grow{from{transform:scaleX(0)}}}
+</style>
+</head>
+<body>
+<header>
+<h1><i></i>Causas a la vista</h1>
+<p>Seguimiento ciudadano de condenas por corrupción a funcionarios argentinos.</p>
+</header>
+<div class="notice">Datos no oficiales salvo los marcados <span class="tag t-cij">Oficial (CIJ/MPF)</span>. Montos actualizados: estimación. Revisado el 08/12/2026.</div>
+<form class="filters" id="f" onsubmit="return false">
+<label>Buscar<input type="search" id="q" placeholder="Nombre, causa o tribunal"></label>
+<label>Nivel del cargo<select id="fn"></select></label>
+<label>Provincia<select id="fp"></select></label>
+<label>Ciudad del tribunal<select id="fc"></select></label>
+<label>Estado<select id="fe"></select></label>
+<label class="chk"><input type="checkbox" id="fa"> Incluir archivo (extinguidas)</label>
+</form>
+<div class="wrap">
+<nav class="list" id="list" aria-label="Causas"></nav>
+<main id="main"></main>
+</div>
+<footer>
+<p><b>Sobre el voto.</b> Es una opinión ciudadana, no vinculante. Un juez o una jueza federal solo puede ser removido por las vías legales: acusación del Consejo de la Magistratura ante el Jurado de Enjuiciamiento, o juicio político en el Congreso para la Corte Suprema. Los fiscales, por el Tribunal de Enjuiciamiento del Ministerio Público.</p>
+<p><b>Sobre los magistrados.</b> Se muestran el cargo, el órgano y su sede. Nunca domicilios particulares ni datos familiares. Los antecedentes solo se cargan si hay una resolución documentada (Consejo de la Magistratura, sanción, plazo objetivo) con su fuente. No se publican acusaciones de usuarios.</p>
+<p><b>Sobre los montos.</b> Los dólares de otros años se actualizan con el índice de precios al consumidor de EE.UU. (<a id="cpiL" target="_blank" rel="noopener">BLS, octubre de 2026</a>) y se pasan a pesos al dólar oficial del Banco Nación (<a id="fxL" target="_blank" rel="noopener">$<span id="fxV"></span>, diciembre de 2026</a>). Los pesos antiguos se convierten primero al dólar promedio de su año (aproximado). Las equivalencias usan la canasta básica total de INDEC (<a id="cbtL" target="_blank" rel="noopener">octubre de 2026</a>) y el haber mínimo de ANSES (<a id="jubL" target="_blank" rel="noopener">diciembre de 2026</a>). Son estimaciones, no cifras oficiales.</p>
+<p>Las penas estimadas para otros países son estimaciones razonadas a partir de la ley y de casos reales comparables, no predicciones.</p>
+<p>Código abierto (licencia MIT). <a id="repoL" target="_blank" rel="noopener" hidden>Ver el código o reportar un dato incorrecto</a></p>
+</footer>
+<dialog id="dlg" aria-labelledby="dlgT">
+<div class="dh"><h3 id="dlgT">Compartir esta causa</h3><button id="dlgX" aria-label="Cerrar">×</button></div>
+<div class="db">
+<label for="desc"><b>Tu comentario</b> <span class="small">(se imprime en la imagen, máx. 200 caracteres)</span></label>
+<textarea id="desc" maxlength="200" placeholder="Por qué te parece importante esta causa"></textarea>
+<div><b>¿Dónde lo vas a compartir?</b></div>
+<div class="nets">
+<label><input type="radio" name="net" value="wa" checked> WhatsApp</label>
+<label><input type="radio" name="net" value="x"> X</label>
+<label><input type="radio" name="net" value="tg"> Telegram</label>
+<label><input type="radio" name="net" value="img"> Solo la imagen</label>
+</div>
+<img id="preview" alt="Vista previa de la imagen que se va a compartir">
+<p class="small" id="smsg"></p>
+<div class="row"><button class="btn" id="go">Guardar imagen y compartir</button><button class="btn alt" id="copy">Copiar texto</button></div>
+</div>
+</dialog>
+<canvas id="cv" width="1080" height="1350" hidden></canvas>
+<script src="data.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const safe=u=>/^https:\/\//.test(u||"")?u:"";
+const NOW=new Date();
+const PJN="https://scw.pjn.gov.ar/scw/home.seam";
+const MES=["ene","feb","mar","abr","may","jun","jul","ago","sep","oct","nov","dic"];
+const pd=s=>{if(!s)return null;const[a,m,d]=s.split("-").map(Number);return new Date(a,(m||7)-1,d||1)};
+const fd=s=>{if(!s)return"—";const p=s.split("-");return p.length===3?`${+p[2]}/${+p[1]}/${p[0]}`:p.length===2?`${MES[+p[1]-1]} ${p[0]}`:p[0]};
+const yrs=(a,b)=>(b-a)/31557600000;
+const fy=y=>y==null?"—":(y<1?Math.round(y*12)+" meses":y.toFixed(1).replace(".",",")+" años");
+const nf=(n,d=0)=>n.toLocaleString("es-AR",{maximumFractionDigits:d,minimumFractionDigits:d});
+const big=n=>n>=1e9?nf(n/1e9,1)+" mil millones":n>=1e6?nf(n/1e6,n>=1e8?0:1)+" millones":nf(n);
+const RANK=["No firme","Verificar","Firme","Extinguida"];
+const estadoCausa=c=>c.imp.reduce((w,i)=>RANK.indexOf(i.e)<RANK.indexOf(w)?i.e:w,"Extinguida");
+const ecls=e=>"e-"+e.replace(/[^A-Za-z]/g,"");
+const ini=n=>n?n.split(/[ ,]+/).filter(w=>w.length>2&&w[0]===w[0].toUpperCase()).slice(0,2).map(w=>w[0]).join(""):"?";
+const VLBL={cij:"Oficial (CIJ/MPF)",prensa:"Prensa",verificar:"A verificar"};
+const HEX={"Argentina":"#74acdf","China":"#d62828","EE.UU.":"#2b4fa8","Alemania":"#e09f00","Japón":"#8e44ad"};
+const provs=c=>[...new Set([...c.hechos.filter(h=>h!=="Nación"),c.sede.prov])];
+const host=u=>{try{return new URL(u).hostname.replace("www.","")}catch{return""}};
+const isOfi=u=>/csjn\.gov\.ar|mpf\.gob\.ar|fiscales\.gob\.ar|pjn\.gov\.ar|cij\.gov\.ar/.test(u||"");
+function oficial(c){if(safe(c.nroSrc))return c.nroSrc;const m=c.mag.find(m=>m.v==="cij"&&safe(m.src));if(m)return m.src;return isOfi(c.src)?c.src:""}
+function plazos(c){const s=pd(c.sent),i=pd(c.ini),f=pd(c.firme);const end=f||NOW;return{total:i?yrs(i,end):null,recursos:s?yrs(s,end):null,firme:!!f}}
+const penaY=p=>{const m=String(p).match(/(\d+)\s*años?(?:\s*y\s*(\d+)\s*meses)?/);if(m)return +m[1]+(m[2]?+m[2]/12:0);const k=String(p).match(/(\d+)\s*meses/);return k?+k[1]/12:0};
+function monto(id){const m=MONTOS[id];if(!m)return null;const P=PARAM;let usdNom,usdHoy;
+ if(m.arsHoy){usdHoy=m.ars/P.dolar;usdNom=usdHoy}
+ else{usdNom=(m.usd||0)+(m.eur?m.eur*P.eurusd2016:0)+(m.ars?m.ars/(P.fxHist[m.y]||P.dolar):0);usdHoy=m.recent?usdNom:usdNom*P.cpiHoy/(P.cpi[m.y]||P.cpiHoy)}
+ return{t:m.t,nota:m.nota,src:m.src,y:m.y,adj:!m.arsHoy&&!m.recent,usdNom,usdHoy,pesos:usdHoy*P.dolar}}
+function opts(el,arr,all){el.innerHTML=`<option value="">${all}</option>`+arr.map(v=>`<option>${esc(v)}</option>`).join("")}
+const live=()=>CAUSAS.filter(c=>$("#fa").checked||!c.arch);
+opts($("#fn"),["Nacional","Provincial","Municipal","Judicial"],"Todos");
+opts($("#fp"),[...new Set(CAUSAS.flatMap(provs))].sort(),"Todo el país");
+opts($("#fc"),[...new Set(CAUSAS.map(c=>c.sede.ciudad))].sort(),"Todas");
+opts($("#fe"),RANK,"Todos");
+if(typeof REPO_URL==="string"&&safe(REPO_URL)){$("#repoL").href=REPO_URL;$("#repoL").hidden=false}
+$("#cpiL").href=PARAM.cpiSrc;$("#fxL").href=PARAM.dolarSrc;$("#fxV").textContent=nf(PARAM.dolar);$("#cbtL").href=PARAM.cbtSrc;$("#jubL").href=PARAM.jubSrc;
+let sel=null,votes={},myVote={},db=null,me=null,dl=null;
+const LOCAL=typeof window.claude==="undefined";
+const LKEY="cav-votos-v1";if(LOCAL){try{Object.assign(myVote,JSON.parse(localStorage.getItem(LKEY)||"{}"))}catch{}}
+function filtered(){const q=$("#q").value.trim().toLowerCase(),n=$("#fn").value,p=$("#fp").value,ci=$("#fc").value,e=$("#fe").value;
+ return live().filter(c=>(!q||JSON.stringify([c.t,c.trib,c.imp.map(i=>i.n),c.mag.map(m=>m.n)]).toLowerCase().includes(q))
+ &&(!n||c.imp.some(i=>i.nv===n))&&(!p||provs(c).includes(p))&&(!ci||c.sede.ciudad===ci)&&(!e||c.imp.some(i=>i.e===e)))}
+function renderList(){const L=filtered();
+ $("#list").innerHTML=(L.length?L.map(c=>{const e=estadoCausa(c),m=monto(c.id);
+ return`<button class="item" data-id="${c.id}" aria-current="${sel===c.id}"><b>${esc(c.t)}</b><small>${esc(c.imp.map(i=>i.n).join(", "))}</small><small>${esc(c.trib)} · ${esc(c.sede.ciudad)}</small> <span class="chip ${ecls(e)}">${esc(e)}</span>${m?`<span class="cash">US$ ${big(m.usdHoy)}</span>`:""}</button>`}).join(""):`<p class="small">Ninguna causa coincide con los filtros. ${$("#fn").value==="Municipal"?"Todavía no hay causas municipales cargadas.":""}</p>`);
+ if(!sel||!L.some(c=>c.id===sel)){if(L[0])show(L[0].id,false);else $("#main").innerHTML=""}}
+function personImp(i){return`<div class="person"><div class="av" title="Foto oficial pendiente">${esc(ini(i.n))}</div><div><b>${esc(i.n)}</b><p class="mute">${esc(i.c)} · ${esc(i.nv)}</p><p>${esc(i.d)}</p><p class="pena">${esc(i.p)}</p><p><span class="chip ${ecls(i.e)}">${esc(i.e)}</span> <span class="small">${esc(i.f)}</span></p></div></div>`}
+function personMag(m){const nm=m.n||"A completar";return`<div class="person"><div class="av ${m.n?"":"empty"}" title="Foto oficial pendiente">${m.n?esc(ini(m.n)):"?"}</div><div><b>${esc(nm)}</b><p class="mute">${esc(m.r)}</p><p>${esc(m.o)}${m.o?" · ":""}${esc(m.s.ciudad)}${m.s.dir?", "+esc(m.s.dir):""}</p><p>${safe(m.src)?`<a class="tag t-${m.v}" href="${esc(m.src)}" target="_blank" rel="noopener">${VLBL[m.v]} ↗</a>`:`<span class="tag t-${m.v}">${VLBL[m.v]}</span>`}</p><div class="antec">Antecedentes documentados: sin registros cargados.</div></div></div>`}
+function cashHtml(c){const m=monto(c.id);if(!m)return`<p class="small" style="margin:0">Monto de la causa: a relevar.</p>`;
+ const P=PARAM,fam=m.pesos/(P.cbt*12),jub=m.pesos/(P.jub*13);
+ return`<div class="cashrow"><div class="cashbox"><span>${esc(m.t)} · valor de hoy</span><b>US$ ${big(m.usdHoy)}</b><span>≈ $ ${big(m.pesos)} pesos</span></div>
+ <div style="align-self:center;flex:1 1 240px"><p class="small" style="margin:0 0 4px">${m.adj?`Nominal: US$ ${big(m.usdNom)} en ${m.y}. `:""}${esc(m.nota)} ${safe(m.src)?`<a href="${esc(m.src)}" target="_blank" rel="noopener">Fuente</a>`:""}</p>
+ <button class="linkbtn" data-what aria-expanded="false" aria-controls="what">¿Qué se podría hacer con este dinero? ▾</button></div></div>
+ <div class="what" id="what"><b>Si este dinero volviera a la gente, alcanzaría para:</b><ul>
+ <li><b>${nf(Math.round(fam))}</b> familias tipo fuera de la pobreza durante un año (canasta básica total de INDEC: $ ${nf(P.cbt)} por mes).</li>
+ <li><b>${nf(Math.round(jub))}</b> jubilaciones mínimas pagadas un año entero, con aguinaldo (haber mínimo: $ ${nf(P.jub)}).</li>
+ <li><b>${nf(Math.round(m.pesos/P.cbt))}</b> meses de canasta básica para una familia de cuatro.</li></ul>
+ <p class="small" style="margin:0">Estimación ilustrativa con valores de hoy. No es un monto recuperado ni una propuesta de destino.</p></div>`}
+const MAXY=31,pos=v=>Math.min(v,MAXY)/MAXY*100;
+function bar(lbl,a,b,tag){const life=b>30;const L=life&&a>30?0:pos(a);const W=life?100-L:Math.max(pos(b)-pos(a),2.5);
+ const txt=tag||(a===b?`${a} años`:`${a} a ${b} años`);const narrow=!life&&W<28;const cls=narrow?(L+W>66?"outl":"out"):"";
+ return`<div class="cr"><div class="ct"><i style="background:${HEX[lbl]}"></i>${esc(lbl)}</div><div class="track"><div class="rng ${life?"lifer":""} ${cls}" style="left:${L}%;width:${W}%;background:${HEX[lbl]}"><span>${esc(txt)}</span></div></div></div>`}
+function comparativo(c){const k=COMPN[c.id];const arY=Math.max(...c.imp.map(i=>penaY(i.p)));
+ const arTxt="Pena real: "+(COMP[c.id]?.ar||fy(arY).replace(",0",""));
+ const rows=(k||MAXN).map(r=>bar(r[0],r[1],r[2],r[3])).join("");
+ return`<p class="lead">${k?"Pena estimada para los mismos hechos en cada país, frente a la pena real en Argentina.":"Esta causa todavía no tiene estimación propia: se muestra la pena máxima en la práctica de cada país, frente a la pena real de esta causa."}</p>
+ <div class="cmp">${bar("Argentina",0,Math.round(arY*10)/10,arTxt)}${rows}<div class="axis"><span></span><div>${[0,10,20,30].map(v=>`<span style="left:${pos(v)}%">${v}</span>`).join("")}</div></div></div>
+ ${k?`<p class="small">Precedentes reales: ${COMP[c.id].rows.map(r=>esc(r[0]+": "+r[2])).join(" · ")}. Estimación, no predicción.</p>`:""}`}
+function velocidad(c){const p=plazos(c);const rows=[];
+ if(p.total!=null)rows.push([c.t+(p.firme?"":" (sigue abierta)"),p.total,"#c46a00"]);
+ CAUSAS.filter(x=>x.id!==c.id&&!x.arch).map(x=>[x,plazos(x)]).filter(([x,q])=>q.firme&&q.total!=null).sort((a,b)=>b[1].total-a[1].total).slice(0,3).forEach(([x,q])=>rows.push([x.t,q.total,HEX.Argentina]));
+ VEL.forEach(v=>{const k=(v[0].match(/\((.+)\)/)||[])[1];rows.push([v[0],v[1],HEX[k]||"#888"])});const mx=Math.max(...rows.map(r=>r[1]),1);
+ return rows.map(r=>`<div class="vb"><span>${esc(r[0])}</span><i style="width:${(r[1]/mx*100).toFixed(1)}%;background:${r[2]}"></i><em>${fy(r[1])}</em></div>`).join("")}
+function voteHtml(c){const v=votes[c.id]||{favor:0,contra:0},t=v.favor+v.contra,mine=myVote[c.id];
+ const pf=t?Math.round(v.favor/t*100):0;const bg=t?`conic-gradient(var(--ok) 0 ${pf}%,var(--bad) ${pf}% 100%)`:"var(--line)";
+ return`<div class="thermo"><div class="donut" style="background:${bg}"><b>${t?pf+"%":"—"}<small>${t?"a favor":"sin votos"}</small></b></div><div>
+ <div class="leg"><span style="color:var(--ok)">A favor${t?` ${pf}% (${v.favor})`:""}</span><span style="color:var(--bad)">En contra${t?` ${100-pf}% (${v.contra})`:""}</span></div>
+ <div class="vote"><button class="fav" data-v="favor" ${mine||!(db||LOCAL)?"disabled":""}>A favor de la condena y el proceso</button><button class="con" data-v="contra" ${mine||!(db||LOCAL)?"disabled":""}>En contra</button></div>
+ <p class="small" id="vmsg">${LOCAL?"":`${t} ${t===1?"voto":"votos"}. `}${mine?`Tu voto quedó registrado (${mine==="favor"?"a favor":"en contra"}) y no se puede cambiar.`:db?"Un voto por persona; no se puede modificar.":LOCAL?"Un voto por causa; no se puede cambiar.":"El voto se habilita al abrir la página con tu cuenta."}${LOCAL?" Por ahora tu voto queda en este teléfono: el conteo público llega cuando la app tenga servidor.":""} Opinión ciudadana, no vinculante.</p></div></div>`}
+function show(id,scroll=true){const c=CAUSAS.find(x=>x.id===id);if(!c)return;sel=id;
+ document.querySelectorAll(".item").forEach(b=>b.setAttribute("aria-current",b.dataset.id===id));
+ if(location.hash!=="#c-"+id)history.replaceState(null,"","#c-"+id);
+ const p=plazos(c),e=estadoCausa(c),of=oficial(c);
+ $("#main").innerHTML=`<article class="ficha">
+ <div class="fhead"><div class="ftop"><div><h2>${esc(c.t)}</h2><p class="small" style="margin:6px 0 0">${esc(c.res)}</p></div><span class="chip ${ecls(e)}" style="font-size:14px;padding:4px 12px">${esc(e)}</span></div>
+ <div class="links">${of?`<a class="lk main" href="${esc(of)}" target="_blank" rel="noopener">Fuente oficial (${esc(host(of))}) ↗</a>`:""}${safe(c.src)?`<a class="lk" href="${esc(c.src)}" target="_blank" rel="noopener">Nota de prensa ↗</a>`:""}<a class="lk" href="${PJN}" target="_blank" rel="noopener">Consultar el expediente en el PJN ↗</a><button class="lk share" data-share>Compartir</button></div>
+ ${cashHtml(c)}</div>
+ <div class="meta"><div><span>Número de causa</span>${c.nro?esc(c.nro):"A completar"}</div><div><span>Tribunal</span>${esc(c.trib)}</div><div><span>Inicio de la causa</span>${fd(c.ini)}</div><div><span>Sentencia</span>${fd(c.sent)}</div><div><span>Firmeza</span>${c.firme?fd(c.firme):"Sin firmeza"}</div><div><span>Lugar de los hechos</span>${esc(c.hechos.join(", "))}</div></div>
+ <div class="sides"><section class="side imp"><h3>CONDENADOS</h3>${c.imp.map(personImp).join("")}</section><section class="side mag"><h3>MAGISTRADOS A CARGO</h3>${c.mag.map(personMag).join("")}</section></div>
+ <div class="block"><h3>¿Cuánto le darían en otros países?</h3>${comparativo(c)}</div>
+ <div class="block"><h3>Plazos del proceso</h3><p class="lead">${p.total!=null?`${p.firme?"Tardó":"Lleva"} <b>${fy(p.total)}</b> desde el inicio de la causa${p.firme?" hasta la firmeza":""}.`:"Falta la fecha de inicio de la causa."} ${p.recursos!=null?`${p.firme?"Entre la sentencia y la firmeza pasaron":"Desde la sentencia pasaron"} <b>${fy(p.recursos)}</b>.`:""} Plazo objetivo calculado de las fechas; no implica responsabilidad de ningún magistrado.</p><div class="vel">${velocidad(c)}</div></div>
+ <div class="block"><h3>Termómetro ciudadano</h3><div id="vbox">${voteHtml(c)}</div></div>
+ </article>`;
+ if(scroll&&innerWidth<820)$("#main").scrollIntoView({behavior:"smooth"})}
+function shareText(c){const d=$("#desc").value.trim(),m=monto(c.id);return`${c.t}: ${c.imp.map(i=>`${i.n} (${i.p}, ${i.e.toLowerCase()})`).join("; ")}. Tribunal: ${c.trib}.${m?` ${m.t}: US$ ${big(m.usdHoy)} a valor de hoy (estimación).`:""}${d?" "+d:""} Fuente: ${c.src}`}
+function wrap(x,text,maxW){const words=String(text).split(" "),lines=[];let l="";for(const w of words){const t=l?l+" "+w:w;if(x.measureText(t).width>maxW&&l){lines.push(l);l=w}else l=t}if(l)lines.push(l);return lines}
+function drawPNG(c){const cv=$("#cv"),x=cv.getContext("2d"),W=1080,H=1350;const desc=$("#desc").value.trim(),p=plazos(c),m=monto(c.id);
+ x.fillStyle="#f3f5f8";x.fillRect(0,0,W,H);x.fillStyle="#14213d";x.fillRect(0,0,W,210);x.fillStyle="#f2b705";x.fillRect(0,210,W,8);
+ x.fillStyle="#9fb3d6";x.font="600 26px 'Public Sans'";x.fillText("CAUSAS A LA VISTA · seguimiento ciudadano",60,64);
+ x.fillStyle="#fff";x.font="800 52px Archivo";let y=128;wrap(x,c.t,880).slice(0,2).forEach(l=>{x.fillText(l,60,y);y+=58});
+ const e=estadoCausa(c);x.font="700 26px 'Public Sans'";const ew=x.measureText(e).width+36;x.fillStyle=e==="Firme"?"#1a8a55":e==="No firme"?"#c46a00":"#6b7280";x.beginPath();x.roundRect(W-60-ew,36,ew,44,22);x.fill();x.fillStyle="#fff";x.fillText(e,W-60-ew+18,67);
+ x.fillStyle="#111827";x.font="600 24px 'Public Sans'";y=262;
+ x.fillText(`Causa: ${c.nro||"s/d"}  ·  ${c.trib}`.slice(0,80),60,y);y+=34;x.fillText(`Inicio ${fd(c.ini)}  ·  Sentencia ${fd(c.sent)}  ·  Firmeza ${c.firme?fd(c.firme):"pendiente"}`,60,y);
+ if(m){y+=22;x.fillStyle="#fff6d6";x.beginPath();x.roundRect(60,y,W-120,80,12);x.fill();x.fillStyle="#111827";x.font="800 38px Archivo";const s1=`US$ ${big(m.usdHoy)}`;x.fillText(s1,82,y+54);const w1=x.measureText(s1).width;x.font="20px 'Public Sans'";x.fillStyle="#596377";x.fillText(`${m.t} · valor de hoy (estimación)`,82+w1+24,y+34);x.fillText(`≈ $ ${big(m.pesos)} pesos`,82+w1+24,y+60);y+=80}
+ if(desc){y+=44;x.fillStyle="#111827";x.font="italic 28px 'Public Sans'";wrap(x,"“"+desc+"”",960).slice(0,3).forEach(l=>{x.fillText(l,60,y);y+=38});y-=20}
+ y+=30;const top=y,ph=Math.min(560,H-300-top);
+ x.fillStyle="#fdeeee";x.fillRect(40,top,500,ph);x.fillStyle="#eaf2fc";x.fillRect(540,top,500,ph);
+ x.fillStyle="#a4161a";x.fillRect(40,top,500,44);x.fillStyle="#1d4e89";x.fillRect(540,top,500,44);
+ x.fillStyle="#fff";x.font="700 22px Archivo";x.fillText("CONDENADOS",60,top+30);x.fillText("MAGISTRADOS A CARGO",560,top+30);
+ const col=(arr,x0,fill,fn)=>{let yy=top+62,shown=0;for(const it of arr){if(yy>top+ph-90)break;shown++;x.fillStyle=fill;x.beginPath();x.arc(x0+28,yy+22,26,0,7);x.fill();x.fillStyle="#fff";x.font="700 19px Archivo";const ii=ini(it.n);x.fillText(ii,x0+28-x.measureText(ii).width/2,yy+29);
+  x.fillStyle="#111827";x.font="700 23px Archivo";x.fillText((it.n||"A completar").slice(0,30),x0+68,yy+16);x.font="19px 'Public Sans'";x.fillStyle="#475066";let ly=yy+42;fn(it).forEach(t=>{wrap(x,t,400).slice(0,2).forEach(s=>{x.fillText(s,x0+68,ly);ly+=24})});yy=ly+14}
+  if(arr.length>shown){x.fillStyle="#475066";x.font="600 19px 'Public Sans'";x.fillText(`+${arr.length-shown} más en la app`,x0+68,top+ph-16)}};
+ col(c.imp,50,"#a4161a",i=>[i.c,i.p+" · "+i.e]);col(c.mag.filter(m=>m.n),550,"#1d4e89",m=>[m.r+" · "+m.o,m.s.ciudad+" · "+VLBL[m.v]]);
+ y=top+ph+40;x.fillStyle="#111827";x.font="700 24px Archivo";x.fillText(p.total!=null?`${p.firme?"Tardó":"Lleva"} ${fy(p.total)} desde el inicio de la causa`:"Plazos: falta fecha de inicio",60,y);
+ const k=COMPN[c.id];if(k){let xx=60;y+=40;x.font="600 20px 'Public Sans'";[["Argentina",COMP[c.id].ar.split(" (")[0]],...k.map(r=>[r[0],r[3]||(r[1]===r[2]?r[1]+" años":r[1]+"–"+r[2]+" años")])].forEach(([pais,t])=>{const s=pais+": "+t;const w=x.measureText(s).width+24;if(xx+w>W-60){xx=60;y+=38}x.fillStyle=HEX[pais];x.beginPath();x.roundRect(xx,y-22,w,30,15);x.fill();x.fillStyle="#fff";x.fillText(s,xx+12,y);xx+=w+8})}
+ const v=votes[c.id]||{favor:0,contra:0},t=v.favor+v.contra;y=H-128;
+ x.fillStyle="#111827";x.font="700 22px Archivo";x.fillText(`Termómetro ciudadano: ${t} votos (opinión, no vinculante)`,60,y);
+ const bw=W-120,pf=t?v.favor/t:0;x.fillStyle="#dde2ea";x.fillRect(60,y+12,bw,24);if(t){x.fillStyle="#1a8a55";x.fillRect(60,y+12,bw*pf,24);x.fillStyle="#c62828";x.fillRect(60+bw*pf,y+12,bw*(1-pf),24)}
+ x.fillStyle="#596377";x.font="17px 'Public Sans'";x.fillText("Datos no oficiales salvo los marcados CIJ/MPF. Fuente: "+(host(c.src)||"s/d")+". Montos: estimación. "+NOW.toLocaleDateString("es-AR")+".",60,H-46);
+ x.fillText("La remoción de magistrados solo procede por juicio político o Consejo de la Magistratura.",60,H-22);
+ return new Promise(r=>cv.toBlob(r,"image/png"))}
+let lastBlob=null,tmo;
+async function refreshPreview(){const c=CAUSAS.find(x=>x.id===sel);if(!c)return;await document.fonts.ready;lastBlob=await drawPNG(c);const img=$("#preview");if(img.src)URL.revokeObjectURL(img.src);img.src=URL.createObjectURL(lastBlob)}
+function openShare(){const d=$("#dlg");if(typeof d.showModal==="function")d.showModal();else d.setAttribute("open","");$("#smsg").textContent="Primero se guarda la imagen; después se abre la red elegida con el texto listo para que adjuntes la imagen.";refreshPreview()}
+function closeShare(){const d=$("#dlg");if(d.open&&d.close)d.close();else d.removeAttribute("open")}
+$("#desc").addEventListener("input",()=>{clearTimeout(tmo);tmo=setTimeout(refreshPreview,250)});
+$("#dlgX").addEventListener("click",closeShare);
+$("#copy").addEventListener("click",async()=>{const c=CAUSAS.find(x=>x.id===sel);try{await navigator.clipboard.writeText(shareText(c));$("#smsg").textContent="Texto copiado."}catch{$("#smsg").textContent="No se pudo copiar."}});
+$("#go").addEventListener("click",async()=>{const c=CAUSAS.find(x=>x.id===sel);const net=document.querySelector("input[name=net]:checked").value;
+ if(!lastBlob)await refreshPreview();let saved=false;
+ const fname=`causa-${c.id}.png`;
+ if(dl){try{await dl.save({filename:fname,data:lastBlob});saved=true}catch(e){if(e?.code==="declined"){$("#smsg").textContent="Descarga cancelada.";return}}}
+ else{const file=new File([lastBlob],fname,{type:"image/png"});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],text:shareText(c)});$("#smsg").textContent="Listo.";return}catch(e){if(e?.name==="AbortError")return}}
+  const a=document.createElement("a");a.href=URL.createObjectURL(lastBlob);a.download=fname;document.body.appendChild(a);a.click();a.remove();saved=true}
+ const t=shareText(c),u=encodeURIComponent(c.src||"");
+ const url=net==="wa"?"https://wa.me/?text="+encodeURIComponent(t):net==="x"?"https://twitter.com/intent/tweet?text="+encodeURIComponent(t.slice(0,270)):net==="tg"?`https://t.me/share/url?url=${u}&text=${encodeURIComponent(t)}`:"";
+ if(url){const a=document.createElement("a");a.href=url;a.target="_blank";a.rel="noopener";document.body.appendChild(a);a.click();a.remove()}
+ $("#smsg").textContent=(saved?"Imagen guardada. ":"Mantené apretada la vista previa para guardar la imagen. ")+(url?"Adjuntala en la publicación que se abrió.":"")});
+$("#main").addEventListener("click",ev=>{const c=CAUSAS.find(x=>x.id===sel);const b=ev.target.closest("button");if(!b||!c)return;
+ if(b.dataset.v)return castVote(c,b.dataset.v);
+ if(b.hasAttribute("data-share"))return openShare();
+ if(b.hasAttribute("data-what")){const w=$("#what"),o=!w.classList.contains("open");w.classList.toggle("open",o);b.setAttribute("aria-expanded",o)}});
+$("#list").addEventListener("click",e=>{const b=e.target.closest(".item");if(b){show(b.dataset.id);renderList()}});
+$("#f").addEventListener("input",renderList);
+addEventListener("hashchange",()=>{const id=location.hash.replace("#c-","");if(id&&id!==sel){show(id);renderList()}});
+async function castVote(c,v){if(myVote[c.id])return;if(LOCAL){myVote[c.id]=v;try{localStorage.setItem(LKEY,JSON.stringify(myVote))}catch{}const vb=$("#vbox");if(vb)vb.innerHTML=voteHtml(c);return}if(!db||!me)return;
+ document.querySelectorAll(".vote button").forEach(b=>b.disabled=true);
+ try{const ref=db.doc("votos/"+me);const snap=await ref.get();const cur=snap.exists?{...(snap.data().v||{})}:{};
+  if(cur[c.id]){myVote[c.id]=cur[c.id]}else{cur[c.id]=v;await ref.set({v:cur});myVote[c.id]=v}}
+ catch(e){const m=$("#vmsg");if(m)m.textContent="No se pudo registrar el voto. Probá de nuevo más tarde.";document.querySelectorAll(".vote button").forEach(b=>b.disabled=false);return}
+ const vb=$("#vbox");if(vb&&sel===c.id)vb.innerHTML=voteHtml(c)}
+function tally(docs){const T={};for(const d of docs){const v=d.data().v||{};for(const k in v){if(!T[k])T[k]={favor:0,contra:0};if(v[k]==="favor"||v[k]==="contra")T[k][v[k]]++}}votes=T;
+ const c=CAUSAS.find(x=>x.id===sel),vb=$("#vbox");if(c&&vb)vb.innerHTML=voteHtml(c)}
+const start=location.hash.startsWith("#c-")?location.hash.slice(3):null;if(start&&CAUSAS.some(c=>c.id===start)){if(CAUSAS.find(c=>c.id===start).arch)$("#fa").checked=true;sel=start}
+renderList();if(sel)show(sel,false);
+(async()=>{if(LOCAL)return;try{dl=await claude.use("downloads")}catch{}
+ try{const u=await claude.use("user");me=u?await u.id():null;db=me?await claude.use("db"):null}catch{db=null}
+ if(!db){const c=CAUSAS.find(x=>x.id===sel),vb=$("#vbox");if(c&&vb)vb.innerHTML=voteHtml(c);return}
+ try{const s=await db.doc("votos/"+me).get();if(s.exists)Object.assign(myVote,s.data().v||{})}catch{}
+ db.collection("votos").onSnapshot(s=>tally(s.docs),()=>{});
+ const c=CAUSAS.find(x=>x.id===sel),vb=$("#vbox");if(c&&vb)vb.innerHTML=voteHtml(c)})();
+}
+</script>
+<script>if("serviceWorker"in navigator&&location.protocol==="https:"&&typeof window.claude==="undefined")navigator.serviceWorker.register("sw.js").catch(()=>{});</script>
+</body>
+</html>
